@@ -11,7 +11,9 @@ const O='https://www.tiktok.com',say=(f,type,value)=>f?.contentWindow?.postMessa
 function make(id,more){const f=document.createElement('iframe');f.allow='autoplay; fullscreen; encrypted-media';f.title='TikTok';f.style.cssText='position:absolute;inset:0;width:100%;height:100%;border:0;visibility:hidden';f.src=O+'/player/v1/'+id+'?autoplay=1&rel=0&description=1'+(more.length?'&playlist_controls=0&loop=0&playlist='+more.join(','):'&loop='+(c.opt().auto?0:1));box.prepend(f);return f}
 /* 1つのプレーヤーに最大20本を並べ、開いたまま次へ送る。動画ごとに開き直すと、iPhoneが音の許可を忘れるため。
    離れるときに今の動画を終わりまで送ると、プレーヤーが次の動画へ進む。次は頭で止めて待たせる */
-let P=null,cur=null,muted=false,tried=0,timer,late;
+let P=null,cur=null,muted=false,tried=0,asked=false,t0=0,timer,late;const rec=[],note=(...a)=>{rec.push(((Date.now()/100|0)%1e5)/10+' '+a.join(' '));if(rec.length>150)rec.shift()};
+/* 音が止められたら、音つきのまま止めて待つ。動画を1回タップすれば、そのまま音が出る */
+function ask(){if(asked)return;asked=Date.now();tried=1;if(P)P.sure=0;note('ask');const f=front();say(f,'pause');say(f,'unMute');cover();c.toast('動画を1回タップすると、音が出ます')}
 const same=(a,b)=>!a||!b||Math.abs(a-b)<1.2;
 function open(first){
   P?.f.remove();const L=c.list(),i=c.idx(),ids=[],add=v=>{if(v?.tt&&!ids.includes(v.tt)&&ids.length<20)ids.push(v.tt)};
@@ -26,13 +28,15 @@ function pump(){
   say(P.f,'mute');say(P.f,'play');if(P.dur)say(P.f,'seekTo',Math.max(0,P.dur-.05));
   const p=P,n=P.pos;late=setTimeout(()=>{if(P===p&&P.pos===n&&P.pos<P.goal)(p.miss=(p.miss||0)+1)>5?cur?open({tt:cur}):open():pump()},1200);
 }
-function start(){tried=0;const f=front();if(!f)return;f.style.visibility='inherit';say(f,'play');if(c.opt().sound)loud()}
+function start(){tried=0;asked=false;t0=Date.now();const f=front();if(!f)return;note('start',cur,solo?'solo':P.pos);f.style.cssText=f.style.cssText.replace(/visibility:[^;]*;?|opacity:[^;]*;?|pointer-events:[^;]*;?/g,'');box.style.zIndex=1;say(f,'play');if(c.opt().sound)loud()}
 function loud(){tried=Date.now();say(front(),'unMute')}
-const cover=()=>{veil.style.display=on()&&!(muted&&c.opt().sound)?'block':'none'};
+const cover=()=>{veil.style.display=on()&&P.sure&&!asked&&!(muted&&c.opt().sound)?'block':'none'};
+/* 隠すときも裏で動かし続ける(完全に隠すと、次の動画の始まりが遅れて音の許可が切れる) */
+function back(f){f.style.visibility='visible';f.style.opacity='.01';f.style.pointerEvents='none';box.style.zIndex=0}
 function leave(){
   clearTimeout(timer);if(solo){solo.remove();solo=null}
-  else if(on()){P.f.style.visibility='hidden';if(P.pos+1<P.ids.length){P.goal=P.pos+1;pump()}else{P.f.remove();P=null}}
-  cur=null;tried=0;
+  else if(on()){back(P.f);if(P.pos+1<P.ids.length){P.goal=P.pos+1;pump()}else{P.f.remove();P=null}}
+  cur=null;tried=0;asked=false;
 }
 function stop(){leave();if(box){box.style.visibility='hidden';cover()}}
 function play(v){
@@ -46,14 +50,15 @@ function play(v){
 }
 /* プレーヤーの中で直接スワイプされたときは、こちらの画面も同じ向きに動かす */
 function slid(d){const id=cur,back=P.pos>0&&d&&P.len[P.ids[P.pos-1]]&&same(d,P.len[P.ids[P.pos-1]])&&!(P.len[P.ids[P.pos+1]]&&same(d,P.len[P.ids[P.pos+1]]));
-  P.f.style.visibility='hidden';P.pos+=back?-1:1;P.goal=P.pos;P.dur=d;cur=null;say(P.f,'mute');say(P.f,'pause');c.go(c.idx()+(back?-1:1))}
+  P.f.style.opacity='.01';P.pos+=back?-1:1;P.goal=P.pos;P.dur=d;cur=null;say(P.f,'mute');say(P.f,'pause');c.go(c.idx()+(back?-1:1))}
 addEventListener('message',e=>{
   if(e.origin!==O||!e.data?.['x-tiktok-player'])return;
   const {type,value}=e.data,main=P&&e.source===P.f.contentWindow;if(!main&&e.source!==solo?.contentWindow)return;
   const shown=main?on():true;
-  if(type==='onMute'){if(shown){muted=!!value;cover()}return}
+  if(type!=='onCurrentTime'&&type!=='onVolumeChange')note(main?'P'+P.pos:'solo',shown?'':'(裏)',type,JSON.stringify(value));
+  if(type==='onMute'){if(shown){muted=!!value;if(muted&&c.opt().sound&&!asked&&tried!==1&&Date.now()-t0<2500)ask();cover()}return}
   if(type==='onPlayerReady'&&shown&&!P?.wait)return start();
-  if(type==='onCurrentTime'&&shown)clearTimeout(timer);
+  if(type==='onCurrentTime'&&shown){clearTimeout(timer);if(main&&!P.sure&&!asked&&P.st===1&&Date.now()-t0>1500){P.sure=1;cover()}}
   if(main&&type==='onCurrentTime'){
     const d=value?.duration||0,x=value?.currentTime||0;if(!d)return;
     if(P.wait){if(d===P.old&&Date.now()-P.wait<1500)return;P.wait=0;P.miss=0;P.dur=d;P.st=1;
@@ -68,16 +73,18 @@ addEventListener('message',e=>{
   if(type==='onStateChange'){
     if(main)P.st=value;
     if(main&&value===0){
-      if(P.pos+1<P.ids.length){const p=P;P.pos++;P.goal=Math.max(P.goal,P.pos);P.old=P.dur;P.dur=0;P.wait=Date.now();clearTimeout(late);for(const ms of[120,400,800,1600])setTimeout(()=>{if(P===p&&P.wait&&P.st!==1)say(P.f,'play')},ms)}
-      if(shown){P.f.style.visibility='hidden';say(P.f,'mute');const last=P.ids[P.pos]===cur;cur=null;if(last){P.f.remove();P=null}c.next()}
+      if(P.pos+1<P.ids.length){const p=P;P.pos++;P.goal=Math.max(P.goal,P.pos);P.old=P.dur;P.dur=0;P.wait=Date.now();clearTimeout(late);for(const ms of[40,120,200,300,400,500,600,700,800,900,1600])setTimeout(()=>{if(P===p&&P.wait&&P.st!==1)say(P.f,'play')},ms)}
+      if(shown){back(P.f);say(P.f,'mute');const last=P.ids[P.pos]===cur;cur=null;if(last){P.f.remove();P=null}c.next()}
       return}
     if(!shown)return;
-    if(value===1){clearTimeout(timer);if(c.opt().sound&&!tried)loud()}
-    else if(value===2&&tried>1&&Date.now()-tried<1200){tried=1;const f=front();say(f,'mute');say(f,'play');muted=true;cover();c.toast('音は、動画の中のスピーカーを1回押すと出ます')}
+    if(value===1){clearTimeout(timer);if(asked){if(Date.now()-asked<450){say(front(),'pause');return}asked=false;tried=1;muted=false;if(P)P.sure=1;note('tapped');cover();return}if(c.opt().sound&&!tried)loud()}
+    else if(value===2&&tried>1&&Date.now()-tried<1800)ask();
     else if(value===0&&c.opt().auto&&!document.querySelector('dialog[open]'))c.next();
-  }else if(type==='onPlayerError'&&value?.errorCode!==3002&&shown){c.toast('再生できないTikTokなので次へ進みます');const id=cur;setTimeout(()=>{if(cur===id)c.next()},900)}
+  }else if(type==='onPlayerError'&&shown&&c.opt().sound&&value?.errorCode>3000&&Date.now()-t0<4000)ask();
+  else if(type==='onPlayerError'&&value?.errorCode!==3002&&shown){c.toast('再生できないTikTokなので次へ進みます');const id=cur;setTimeout(()=>{if(cur===id)c.next()},900)}
 });
 const sound=on=>{if(!cur)return false;if(on)loud();else{tried=1;say(front(),'mute')}return true};
+const wake=()=>{if(!cur||!asked&&!muted)return false;say(front(),'unMute');say(front(),'play');c.toast('動画を1回タップすると、音が出ます');return true};
 const hold=t=>{if(!cur)return false;say(front(),t);return true};
 const place=s=>{if(box){box.style.top=s.top;box.style.left=s.left}};
 /* YouTube 2本ごとにTikTokを1本はさむ。一度見たものも3時間あければまた流す */
@@ -119,12 +126,13 @@ function init(ctx){
 <p>TikTokで見たい動画の「共有」→「リンクをコピー」を押してから、ここに戻ってください。</p>
 <button class="btn" id="ttPaste">コピーしたリンクを追加</button>
 <form id="ttForm"><label for="ttIn"><h3>うまくいかないときは、ここに貼る</h3></label><textarea id="ttIn" rows="3" placeholder="https://vt.tiktok.com/…(何本でもまとめて)" style="width:100%;font:16px/1.4 inherit;color:inherit;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--up)"></textarea><button class="btn q" id="ttGo">追加する</button></form>
-<p class="err" id="ttMsg" role="status"></p><h3>追加したTikTok</h3><div id="ttList"></div></div></dialog>`);
+<p class="err" id="ttMsg" role="status"></p><h3>追加したTikTok</h3><div id="ttList"></div><button class="btn q" id="ttRec">音が出ないとき: 動作記録をコピー</button></div></dialog>`);
   $('openTik').onclick=()=>{$('ttMsg').textContent='';draw();$('dTik').showModal()};
+  $('ttRec').onclick=async()=>{try{await navigator.clipboard.writeText('TATE記録\n'+rec.join('\n'));$('ttMsg').textContent='コピーしました。Claudeのチャットに貼ってください。'}catch{$('ttMsg').textContent='コピーできませんでした。'}};
   $('ttX').onclick=()=>$('dTik').close();
   $('ttForm').onsubmit=e=>{e.preventDefault();add($('ttIn').value)};
   $('ttPaste').onclick=async()=>{let t;try{t=await navigator.clipboard.readText()}catch{$('ttMsg').textContent='自動で貼れませんでした。下の欄を長押しして「ペースト」してください。';return}add(t)};
   $('ttList').onclick=e=>{const {p,d}=e.target.dataset;if(d){remove(d);draw()}if(p){$('dTik').close();c.insert([item([p,load()[p]])])}};
 }
-return {hold,init,items,mine,stock,play,stop,sound,place,mix,slide,remove};
+return {wake,hold,init,items,mine,stock,play,stop,sound,place,mix,slide,remove};
 })();
