@@ -3,7 +3,7 @@ var SKIN=(()=>{
 const CSS=`
 :root{--bg:#000;--up:#1d1d20;--line:#2e2e33;--ink:#fff;--sub:#a1a1a8;--hot:#fff}
 #app{isolation:isolate;background:#000}
-#feed{z-index:1}.slide{padding-top:calc(var(--st) + 54px)}.stage{margin-right:0}.slide .box,.slide .info{visibility:hidden}.info{height:134px}
+#feed{z-index:1}.slide{padding-top:max(var(--st),20px);padding-bottom:calc(var(--sb) + 2px)}.stage{margin-right:0}.slide .box,.slide .info{visibility:hidden}.info{height:58px;padding:0}
 .slide .box:has(span){visibility:visible;border-radius:20px}
 #player,#tplayer{background:none!important;border-radius:20px;overflow:hidden;transform-origin:50% 50%;backface-visibility:hidden;transition:opacity .35s}
 #deck{position:absolute;inset:0;z-index:0;perspective:1100px;perspective-origin:50% 42%;pointer-events:none}
@@ -12,17 +12,17 @@ const CSS=`
 .card::before{background:#000;opacity:var(--dim,0)}
 .card::after{box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 0 0 1px rgba(255,255,255,.14);background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.26) 50%,transparent 65%) var(--sheen,140%) 0/260% 100% no-repeat}
 .glass{background:linear-gradient(rgba(92,92,98,.46),rgba(44,44,48,.56));-webkit-backdrop-filter:blur(26px) saturate(1.5);backdrop-filter:blur(26px) saturate(1.5);box-shadow:inset 0 1px .5px rgba(255,255,255,.6),inset 0 -1px .5px rgba(255,255,255,.14),inset 0 0 0 .5px rgba(255,255,255,.2),0 18px 40px rgba(0,0,0,.6)}
-#hud{position:absolute;z-index:3;left:0;right:0;bottom:calc(var(--sb) + 8px);padding:0 20px;pointer-events:none}#hud>*{pointer-events:auto}
-#hud a{display:block;text-decoration:none;font-size:20px;line-height:1.3;font-weight:800;letter-spacing:-.015em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#hud p{margin:2px 0 11px;color:var(--sub);font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#hud p b{color:#fff;margin-right:9px}#hud p i{font-style:normal;font-weight:800;color:#000;background:#fff;border-radius:4px;padding:1px 5px;margin-right:8px}
-#dock{margin:auto;max-width:330px;height:60px;border-radius:30px;display:flex;justify-content:space-evenly;align-items:center}
-#dock button{width:54px;height:54px;border-radius:27px;display:grid;place-content:center;gap:0!important;line-height:0;font-size:0;transition:transform .5s cubic-bezier(.2,1.7,.35,1),background .2s}
+#hud{position:absolute;z-index:3;left:0;right:0;bottom:calc(var(--sb) + 1px);padding:0 8px;pointer-events:none}#hud>*{pointer-events:auto}
+#dock div{flex:1}#more [aria-pressed=true] svg{fill:#fff}#hud a{display:block;text-decoration:none;font-size:15px;line-height:1.35;font-weight:700;letter-spacing:-.015em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hud p{margin:0;color:var(--sub);font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#hud p b{color:#fff;margin-right:9px}#hud p i{font-style:normal;font-weight:800;color:#000;background:#fff;border-radius:4px;padding:1px 5px;margin-right:8px}
+#dock{height:54px;border-radius:27px;padding:0 4px;display:flex;align-items:center}
+#dock button{flex:none;width:44px;height:48px;border-radius:24px;display:grid;place-content:center;gap:0!important;line-height:0;font-size:0;transition:transform .5s cubic-bezier(.2,1.7,.35,1),background .2s}
 #dock button:active{transform:scale(.86);background:rgba(255,255,255,.16)}
 #dock [aria-pressed=true] svg{fill:#fff}#like[aria-pressed=true] svg{animation:pop .65s cubic-bezier(.2,1.8,.35,1)}
 @keyframes pop{0%{transform:scale(.4)}45%{transform:scale(1.35)}}
 .ring{position:absolute;z-index:8;width:20px;height:20px;border-radius:50%;box-shadow:0 0 0 2px #fff,0 0 40px 8px rgba(255,255,255,.55);pointer-events:none;animation:ring .7s ease-out forwards}
 @keyframes ring{from{transform:translate(-50%,-50%);opacity:.9}to{transform:translate(-50%,-50%) scale(9);opacity:0}}
-#more{position:absolute;z-index:6;left:20px;right:20px;bottom:calc(var(--sb) + 80px);border-radius:28px;padding:8px;transform-origin:88% 100%;transform:perspective(900px) translateY(40px) rotateX(-38deg) scale(.5);opacity:0;visibility:hidden;transition:transform .48s cubic-bezier(.2,1.25,.3,1),opacity .2s,visibility 0s .3s}
+#more{position:absolute;z-index:6;left:20px;right:20px;bottom:calc(var(--sb) + 66px);border-radius:28px;padding:8px;transform-origin:88% 100%;transform:perspective(900px) translateY(40px) rotateX(-38deg) scale(.5);opacity:0;visibility:hidden;transition:transform .48s cubic-bezier(.2,1.25,.3,1),opacity .2s,visibility 0s .3s}
 .open #more{transform:none;opacity:1;visibility:visible;transition:transform .48s cubic-bezier(.2,1.25,.3,1),opacity .15s}
 #more button{width:100%;height:52px;border-radius:20px;padding:0 16px;display:flex;align-items:center;gap:14px;font-size:16px;font-weight:600}#more button:active{background:rgba(255,255,255,.16)}
 #shade{position:absolute;inset:0;z-index:5;background:rgba(0,0,0,.55);opacity:0;pointer-events:none;transition:opacity .3s}.open #shade{opacity:1;pointer-events:auto}
@@ -71,8 +71,8 @@ function draw(){
   for(const [k,e] of cards)if(!keep.has(k)){e.remove();cards.delete(k)}
   const d=on-p,q=pose(Math.min(0,d));
   for(const n of['player','tplayer']){const s=$(n).style;s.transform=d<-.005?`perspective(1100px) translateY(${q.y-d*H}px) ${q.t}`:'none';s.opacity=d>.02||alive!==L[on]?.id?0:1}
-  const k=Math.round(p),f=Math.abs(p-k),h=$('hud'),v=L[k],t=h.firstElementChild;h.style.visibility=v?'':'hidden';
-  t.style.opacity=Math.max(0,1-f*2.6);t.style.transform=`translateY(${(k-p)*46}px)`;
+  const k=Math.round(p),f=Math.abs(p-k),h=$('hud'),v=L[k],t=h.querySelector('div');h.style.visibility=v?'':'hidden';
+  t.style.opacity=Math.max(0,1-f*2.6);t.style.transform=`translateY(${(k-p)*30}px)`;
   if(v&&shown!==v.id){shown=v.id;const a=t.querySelector('a'),r=top3[v.id];a.textContent=v.title;v.demo?a.removeAttribute('href'):a.href=c.url(v);
     t.querySelector('p').innerHTML=(r?`<i>いま${r}位</i>`:'')+`<b>${c.esc(v.topic)}</b>`+(v.tt||v.demo?'':c.esc([v.views?c.num(v.views)+'回':'',v.ch].filter(Boolean).join('　')))}
 }
@@ -134,10 +134,10 @@ function init(ctx){
   c=ctx;$=c.$;const app=$('app');
   document.head.append(Object.assign(document.createElement('style'),{textContent:CSS}));
   deck=document.createElement('div');deck.id='deck';app.prepend(deck);
-  app.insertAdjacentHTML('beforeend','<div id="hud"><div><a target="_blank" rel="noopener"></a><p></p></div><nav id="dock" class="glass" aria-label="操作"></nav></div><div id="shade"></div><div id="more" class="glass"></div>');
+  app.insertAdjacentHTML('beforeend','<div id="hud"><nav id="dock" class="glass" aria-label="操作"><div><a target="_blank" rel="noopener"></a><p></p></div></nav></div><div id="shade"></div><div id="more" class="glass"></div>');
   const mk=(id,t,p)=>Object.assign(document.createElement('button'),{id,innerHTML:svg(p)+t});
   const hb=mk('openHome','ホーム','<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>'),mb=mk('openMore','もっと','<path d="M5.500 12h.01M12 12h.01M18.500 12h.01" stroke-width="3.600"/>');
-  $('dock').append(hb,$('like'),$('save'),$('sound'),mb);$('more').append($('next'),$('nope'),$('share'),$('openTik'),$('openSaved'),$('openSet'));$('rail').remove();
+  $('dock').prepend(hb);$('dock').append($('like'),$('sound'),mb);$('more').append($('next'),$('save'),$('nope'),$('share'),$('openTik'),$('openSaved'),$('openSet'));$('rail').remove();
   document.body.insertAdjacentHTML('beforeend',`<dialog id="home" aria-label="ホーム"><div id="hs"></div><button id="hx" class="glass" aria-label="閉じる">${svg('<path d="M6 6l12 12M18 6L6 18"/>')}</button></dialog>`);
   $('ttForm').insertAdjacentHTML('afterend','<h3>TikTokの好みを取り込む</h3><p>TikTokから書き出したデータ(JSONかzip)を選ぶと、「いいね」とお気に入りの動画が流れるようになります。読み取りはこのiPhoneの中だけで行い、どこにも送りません。</p><label class="btn q" style="display:grid;place-items:center">ファイルを選ぶ<input type="file" id="imFile" accept=".json,.zip,application/json,application/zip" style="position:absolute;opacity:0;width:1px;height:1px"></label><p id="imMsg" role="status"></p><div id="imWords"></div>');
   $('imFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)load(f)};
