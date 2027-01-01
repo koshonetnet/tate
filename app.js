@@ -192,6 +192,7 @@ function soundUI(){
   $('sound').innerHTML=`<svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.500L12 18.500v-13L7.500 9.500z"/><path d="${opt.sound?'M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11':'M16 9.500l5 5M21 9.500l-5 5'}"/></svg>${opt.sound?'音オン':'音オフ'}`;
 }
 $('sound').onclick=()=>{
+  if(opt.sound&&TT.wake())return;
   opt.sound=!opt.sound;store.set('opt',opt);soundUI();if(TT.sound(opt.sound)||!ready)return;
   if(opt.sound){yt.unMute();yt.setVolume(100);yt.playVideo();nudge()}else yt.mute();
 };
