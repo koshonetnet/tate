@@ -74,7 +74,7 @@ function draw(){
   const k=Math.round(p),f=Math.abs(p-k),h=$('hud'),v=L[k],t=h.querySelector('div');h.style.visibility=v?'':'hidden';
   t.style.opacity=Math.max(0,1-f*2.6);t.style.transform=`translateY(${(k-p)*30}px)`;
   if(v&&shown!==v.id){shown=v.id;const a=t.querySelector('a'),r=top3[v.id];a.textContent=v.title;v.demo?a.removeAttribute('href'):a.href=c.url(v);
-    t.querySelector('p').innerHTML=(r?`<i>いま${r}位</i>`:'')+`<b>${c.esc(v.topic)}</b>`+(v.tt||v.demo?'':c.esc([v.views?c.num(v.views)+'回':'',v.ch].filter(Boolean).join('　')))}
+    t.querySelector('p').innerHTML=(r?`<i>いま${r}位</i>`:'')+`<b>${c.esc(v.topic)}</b>`+(v.stock?c.esc('TikTok　'+v.ch):v.tt||v.demo?'':c.esc([v.views?c.num(v.views)+'回':'',v.ch].filter(Boolean).join('　')))}
 }
 const ask=()=>{raf||=requestAnimationFrame(draw)};
 /* 動画が切り替わったら、静止画から本物へ静かに入れ替える */
@@ -88,7 +88,7 @@ const saved=()=>Object.entries(c.saved()).sort((a,b)=>b[1]-a[1]).map(([id])=>c.p
 function home(){
   const t=top(),seen=c.seen(),f=t.find(v=>!seen[v.id])||t[0],it=c.pool().items.filter(v=>!c.blocked()[v.cid]);
   $('hs').innerHTML=(f?`<div id="bill" style="${bg(f)}"><h2>${c.esc(f.title)}</h2><p>${c.esc(f.topic)}　${c.num(f.views)}回　${c.ago(f.at)}</p><button data-id="${c.esc(f.id)}">${svg('<path d="M6 3.500v17l15-8.500z"/>')}再生</button></div>`:'<div style="height:90px"></div>')
-    +shelf('いま伸びている TOP 10',t,1)+shelf('あなたのTikTok',TT.items().slice(0,20))+shelf('いま話題',it.filter(v=>v.topic==='話題').sort((a,b)=>heat(b)-heat(a)).slice(0,20))+c.topics().map(q=>shelf(q.q,it.filter(v=>v.topic===q.q).sort((a,b)=>!!seen[a.id]-!!seen[b.id]||heat(b)-heat(a)).slice(0,20))).join('')+shelf('保存した動画',saved().slice(0,30));
+    +shelf('いま伸びている TOP 10',t,1)+shelf('あなたのTikTok',TT.mine().slice(0,20))+shelf('人気のTikTok',TT.stock().sort((a,b)=>!!seen[a.id]-!!seen[b.id]||b.at-a.at).slice(0,20))+shelf('いま話題',it.filter(v=>v.topic==='話題').sort((a,b)=>heat(b)-heat(a)).slice(0,20))+c.topics().map(q=>shelf(q.q,it.filter(v=>v.topic===q.q).sort((a,b)=>!!seen[a.id]-!!seen[b.id]||heat(b)-heat(a)).slice(0,20))).join('')+shelf('保存した動画',saved().slice(0,30));
   c.pause();$('home').showModal();$('hs').scrollTop=0;
 }
 function pick(b){
