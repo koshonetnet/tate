@@ -135,7 +135,7 @@ function place(){
 const ro=new ResizeObserver(()=>{const i=idx;layout();if(i>0)feed.scrollTop=i*H;place()});ro.observe(feed);
 
 let timer;
-feed.addEventListener('scroll',()=>{clearTimeout(timer);timer=setTimeout(settle,110)},{passive:true});
+feed.addEventListener('scroll',()=>{clearTimeout(timer);const p=feed.scrollTop/(H||1),k=Math.round(p);if(k!==idx&&Math.abs(p-k)<.2)settle();else timer=setTimeout(settle,90)},{passive:true});
 function settle(){
   const i=Math.max(0,Math.min(list.length,Math.round(feed.scrollTop/(H||1))));
   if(i===idx)return; idx=i;
@@ -288,5 +288,6 @@ const ctx={$,esc,store,toast,feed,insert,go:i=>go(i),opt:()=>opt,next:()=>go(idx
   pause:()=>{try{yt?.pauseVideo?.()}catch{};TT.hold('pause')},resume:()=>{if(!TT.hold('play')&&want)try{yt?.playVideo?.()}catch{}}};
 TT.init(ctx);window.SKIN?.init(ctx);
 addEventListener('pagehide',()=>store.set('seen',seen));
+for(const h of['https://www.youtube.com','https://i.ytimg.com','https://www.tiktok.com'])document.head.append(Object.assign(document.createElement('link'),{rel:'preconnect',href:h}));
 key?start():(draw(),openStart());
 }
