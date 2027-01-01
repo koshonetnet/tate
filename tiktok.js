@@ -3,7 +3,10 @@ var TT=(()=>{
 let c,box,frame,cur='',tried=false,timer,wt;const warm=new Map();
 const load=()=>c?c.store.get('tt',{}):{};
 const item=([id,t])=>({id:'tt'+id,tt:id,topic:'TikTok',title:t.who?'@'+t.who+' の動画':t.im?'いいねしたTikTok':'追加したTikTok',at:t.at,im:t.im,url:'https://www.tiktok.com/@'+(t.who||'i')+'/video/'+id});
-const items=()=>Object.entries(load()).sort((a,b)=>b[1].at-a[1].at).map(item);
+const mine=()=>Object.entries(load()).sort((a,b)=>b[1].at-a[1].at).map(item);
+/* テーマごとに選んだ人気TikTok(stock.js)。idの上位32ビットが投稿日時 */
+const stock=()=>{const no=c.store.get('ttno',{}),has=load(),b=c.blocked(),on=new Set(c.topics().map(t=>t.q));return (window.STOCK||[]).filter(([id,who,q])=>on.has(q)&&!no[id]&&!has[id]&&!b['tt@'+who]).map(([id,who,q,title,dur])=>({id:'tt'+id,tt:id,stock:1,dur,topic:q,cid:'tt@'+who,ch:'@'+who,title,at:Number(BigInt(id)>>32n)*1e3,url:'https://www.tiktok.com/@'+who+'/video/'+id}))};
+const items=()=>[...mine(),...stock()];
 const post=type=>frame?.contentWindow?.postMessage({type,'x-tiktok-player':true},'https://www.tiktok.com');
 function stop(){clearTimeout(timer);cur='';if(frame){frame.remove();frame=null}if(box)box.style.visibility='hidden'}
 const make=id=>{const f=document.createElement('iframe');f.allow='autoplay; fullscreen; encrypted-media';f.title='TikTok';f.style.cssText='position:absolute;inset:0;width:100%;height:100%;border:0;visibility:hidden';f.src='https://www.tiktok.com/player/v1/'+id+'?autoplay=1&rel=0&description=1&loop='+(c.opt().auto?0:1);box.append(f);return f};
@@ -34,12 +37,12 @@ const hold=t=>{if(!cur)return false;post(t);return true};
 const place=s=>{if(box){box.style.top=s.top;box.style.left=s.left}};
 /* YouTube 2本ごとにTikTokを1本はさむ。一度見たものも3時間あければまた流す */
 function mix(out,all,seen){
-  const a=all.filter(v=>v.tt),now=Date.now(),t=[...a.filter(v=>!seen[v.id]&&!v.im),...a.filter(v=>!seen[v.id]&&v.im).sort(()=>Math.random()-.5),...a.filter(v=>now-seen[v.id]>108e5).sort((x,y)=>seen[x.id]-seen[y.id])],r=[];
+  const a=all.filter(v=>v.tt),now=Date.now(),luck=new Map(a.map(v=>[v,Math.random()**(1/(v.stock?c.weight(v.topic):1))])),t=[...a.filter(v=>!seen[v.id]&&!v.im&&!v.stock),...a.filter(v=>!seen[v.id]&&(v.im||v.stock)).sort((x,y)=>luck.get(y)-luck.get(x)),...a.filter(v=>now-seen[v.id]>(v.stock?6048e5:108e5)).sort((x,y)=>seen[x.id]-seen[y.id])],r=[];
   out.forEach((v,i)=>{r.push(v);if(i%2&&t.length)r.push(t.shift())});
   return [...r,...t.slice(0,out.length?0:3)];
 }
 const slide=v=>`<section class="slide" data-id="${v.id}"><div class="stage"><div class="box"></div></div><div class="info"><p><b>TikTok</b>${new Date(v.at).toLocaleDateString('ja-JP',{month:'long',day:'numeric'})}に追加</p><h2><a href="${c.esc(v.url)}" target="_blank" rel="noopener">${c.esc(v.title)}</a></h2></div></section>`;
-function remove(id){const a=load();delete a[id];c.store.set('tt',a)}
+function remove(id){const a=load();delete a[id];c.store.set('tt',a);const n=c.store.get('ttno',{});n[id]=1;c.store.set('ttno',n)}
 async function resolve(u){
   const m=/tiktok\.com\/(?:@([\w.]+)\/(?:video|photo)|player\/v1|embed(?:\/v2)?)\/(\d{8,25})/.exec(u);
   if(m)return {id:m[2],who:m[1]||''};
@@ -59,7 +62,7 @@ async function add(text){
   c.toast(`${ok.length}本追加しました`+(bad?`(${bad}本は読み込めず)`:''));
 }
 function draw(){
-  c.$('ttList').innerHTML=items().slice(0,60).map(v=>`<div class="sv" style="grid-template-columns:minmax(0,1fr) 52px 52px"><a href="${c.esc(v.url)}" target="_blank" rel="noopener">${c.esc(v.title)}<small>${new Date(v.at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})}に追加</small></a><button class="x" style="min-width:0" data-p="${v.tt}">見る</button><button class="del" data-d="${v.tt}">外す</button></div>`).join('')||'<p>まだありません。</p>';
+  c.$('ttList').innerHTML=mine().slice(0,60).map(v=>`<div class="sv" style="grid-template-columns:minmax(0,1fr) 52px 52px"><a href="${c.esc(v.url)}" target="_blank" rel="noopener">${c.esc(v.title)}<small>${new Date(v.at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})}に追加</small></a><button class="x" style="min-width:0" data-p="${v.tt}">見る</button><button class="del" data-d="${v.tt}">外す</button></div>`).join('')||'<p>まだありません。</p>';
 }
 function init(ctx){
   c=ctx;const $=c.$;
@@ -76,5 +79,5 @@ function init(ctx){
   $('ttPaste').onclick=async()=>{let t;try{t=await navigator.clipboard.readText()}catch{$('ttMsg').textContent='自動で貼れませんでした。下の欄を長押しして「ペースト」してください。';return}add(t)};
   $('ttList').onclick=e=>{const {p,d}=e.target.dataset;if(d){remove(d);draw()}if(p){$('dTik').close();c.insert([item([p,load()[p]])])}};
 }
-return {hold,init,items,play,stop,sound,place,mix,slide,remove};
+return {hold,init,items,mine,stock,play,stop,sound,place,mix,slide,remove};
 })();
