@@ -78,7 +78,7 @@ function draw(){
 }
 const ask=()=>{raf||=requestAnimationFrame(draw)};
 /* 動画が切り替わったら、静止画から本物へ静かに入れ替える */
-function settle(v){alive='';const id=v?.id;if(id)setTimeout(()=>{if(c.list()[c.idx()]?.id===id){alive=id;ask()}},420);ask()}
+function settle(v){alive='';const id=v?.id;if(id)setTimeout(()=>{if(c.list()[c.idx()]?.id===id){alive=id;ask()}},200);ask()}
 /* ホーム */
 function shelf(name,vs,rank){
   if(!vs.length)return '';const seen=c.seen();
