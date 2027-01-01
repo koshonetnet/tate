@@ -16,7 +16,7 @@ const CSS=`
 #hud a{display:block;text-decoration:none;font-size:20px;line-height:1.3;font-weight:800;letter-spacing:-.015em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #hud p{margin:2px 0 11px;color:var(--sub);font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#hud p b{color:#fff;margin-right:9px}#hud p i{font-style:normal;font-weight:800;color:#000;background:#fff;border-radius:4px;padding:1px 5px;margin-right:8px}
 #dock{margin:auto;max-width:330px;height:60px;border-radius:30px;display:flex;justify-content:space-evenly;align-items:center}
-#dock button{width:54px;height:54px;border-radius:27px;display:grid;place-items:center;font-size:0;transition:transform .5s cubic-bezier(.2,1.7,.35,1),background .2s}
+#dock button{width:54px;height:54px;border-radius:27px;display:grid;place-content:center;gap:0!important;line-height:0;font-size:0;transition:transform .5s cubic-bezier(.2,1.7,.35,1),background .2s}
 #dock button:active{transform:scale(.86);background:rgba(255,255,255,.16)}
 #dock [aria-pressed=true] svg{fill:#fff}#like[aria-pressed=true] svg{animation:pop .65s cubic-bezier(.2,1.8,.35,1)}
 @keyframes pop{0%{transform:scale(.4)}45%{transform:scale(1.35)}}
@@ -26,7 +26,7 @@ const CSS=`
 .open #more{transform:none;opacity:1;visibility:visible;transition:transform .48s cubic-bezier(.2,1.25,.3,1),opacity .15s}
 #more button{width:100%;height:52px;border-radius:20px;padding:0 16px;display:flex;align-items:center;gap:14px;font-size:16px;font-weight:600}#more button:active{background:rgba(255,255,255,.16)}
 #shade{position:absolute;inset:0;z-index:5;background:rgba(0,0,0,.55);opacity:0;pointer-events:none;transition:opacity .3s}.open #shade{opacity:1;pointer-events:auto}
-#toast{z-index:9}.btn{color:#000}.x{color:#fff}#more [style*=hidden]{display:none}
+#more{background:rgba(40,40,44,.9)}#toast{z-index:9}.btn{color:#000}.x{color:#fff}#more [style*=hidden]{display:none}
 #home{background:#000;overflow:hidden}#home[open]{animation:rise .5s cubic-bezier(.2,1,.3,1)}@keyframes rise{from{transform:scale(1.09);opacity:0}}
 #hs{height:100%;overflow-y:auto;overscroll-behavior:contain;padding-bottom:calc(var(--sb) + 30px)}
 #hx{position:absolute;z-index:3;right:16px;top:calc(var(--st) + 10px);width:44px;height:44px;border-radius:22px;display:grid;place-items:center}
@@ -136,8 +136,8 @@ function init(ctx){
   deck=document.createElement('div');deck.id='deck';app.prepend(deck);
   app.insertAdjacentHTML('beforeend','<div id="hud"><div><a target="_blank" rel="noopener"></a><p></p></div><nav id="dock" class="glass" aria-label="操作"></nav></div><div id="shade"></div><div id="more" class="glass"></div>');
   const mk=(id,t,p)=>Object.assign(document.createElement('button'),{id,innerHTML:svg(p)+t});
-  const hb=mk('openHome','ホーム','<rect x="4" y="5" width="6" height="14" rx="1.500"/><rect x="14" y="5" width="6" height="14" rx="1.500"/>'),mb=mk('openMore','もっと','<path d="M5.500 12h.01M12 12h.01M18.500 12h.01" stroke-width="3.600"/>');
-  $('dock').append(hb,$('like'),$('save'),$('sound'),mb);$('more').append($('nope'),$('share'),$('openTik'),$('openSaved'),$('openSet'));$('rail').remove();
+  const hb=mk('openHome','ホーム','<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>'),mb=mk('openMore','もっと','<path d="M5.500 12h.01M12 12h.01M18.500 12h.01" stroke-width="3.600"/>');
+  $('dock').append(hb,$('like'),$('save'),$('sound'),mb);$('more').append($('next'),$('nope'),$('share'),$('openTik'),$('openSaved'),$('openSet'));$('rail').remove();
   document.body.insertAdjacentHTML('beforeend',`<dialog id="home" aria-label="ホーム"><div id="hs"></div><button id="hx" class="glass" aria-label="閉じる">${svg('<path d="M6 6l12 12M18 6L6 18"/>')}</button></dialog>`);
   $('ttForm').insertAdjacentHTML('afterend','<h3>TikTokの好みを取り込む</h3><p>TikTokから書き出したデータ(JSONかzip)を選ぶと、「いいね」とお気に入りの動画が流れるようになります。読み取りはこのiPhoneの中だけで行い、どこにも送りません。</p><label class="btn q" style="display:grid;place-items:center">ファイルを選ぶ<input type="file" id="imFile" accept=".json,.zip,application/json,application/zip" style="position:absolute;opacity:0;width:1px;height:1px"></label><p id="imMsg" role="status"></p><div id="imWords"></div>');
   $('imFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)load(f)};
@@ -146,6 +146,8 @@ function init(ctx){
   $('hx').onclick=()=>$('home').close();$('home').onclose=()=>{if($('home').returnValue!=='pick')c.resume();$('home').returnValue=''};
   $('hs').onclick=e=>{const b=e.target.closest('[data-id]');if(b)pick(b)};
   $('like').addEventListener('click',()=>{if($('like').getAttribute('aria-pressed')!=='true'||still)return;const r=$('like').getBoundingClientRect(),a=app.getBoundingClientRect(),e=document.createElement('div');e.className='ring';e.style.left=r.left-a.left+r.width/2+'px';e.style.top=r.top-a.top+r.height/2+'px';app.append(e);setTimeout(()=>e.remove(),700)});
+  let ty=null;$('hud').addEventListener('touchstart',e=>{ty=e.touches[0].clientY},{passive:true});$('hud').addEventListener('touchend',e=>{const m=e.changedTouches[0].clientY-ty;if(Math.abs(m)>36)c.go(c.idx()+(m<0?1:-1))});
+  c.feed.addEventListener('click',e=>{if(box&&e.clientY<box.y)c.next()});
   c.feed.addEventListener('scroll',ask,{passive:true});
   const mo=new MutationObserver(()=>{top3={};top().forEach((v,i)=>top3[v.id]=i+1);shown=-1;measure();ask()});mo.observe($('slides'),{childList:true});
   const ro=new ResizeObserver(()=>setTimeout(()=>{measure();ask()},30));ro.observe(c.feed);
