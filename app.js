@@ -139,7 +139,7 @@ feed.addEventListener('scroll',()=>{clearTimeout(timer);timer=setTimeout(settle,
 function settle(){
   const i=Math.max(0,Math.min(list.length,Math.round(feed.scrollTop/(H||1))));
   if(i===idx)return; idx=i;
-  const v=list[i]; rail(v);
+  const v=list[i]; rail(v); window.SKIN?.settle(v);
   if(!v){TT.stop();$('player').hidden=true;try{yt?.pauseVideo?.()}catch{};return}
   if(!v.demo){seen[v.id]=Date.now();store.set('seen',seen);play(v)}
   if(!demo&&!busy&&!note&&i>=list.length-4)refill();
@@ -193,7 +193,7 @@ async function refill(fresh){
     await collect(more);
   }catch(e){note=e.message}
   busy=false;
-  const have=new Set(list.map(v=>v.id)),add=arrange(pool.items.filter(v=>!have.has(v.id)));
+  const have=new Set(list.map(v=>v.id)),add=arrange([...pool.items,...TT.items()].filter(v=>!have.has(v.id)));
   if(!add.length&&!note)note='条件に合う新しい動画がありません。設定で公開時期や長さを広げてみてください。';
   list.push(...add);
   const at=idx; $('end')?.remove();
@@ -215,14 +215,14 @@ function toast(m,act,fn){
   t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,act?5000:2600);
 }
 const learn=(q,d)=>{taste[q]=Math.max(-4,Math.min(4,(taste[q]||0)+d));store.set('taste',taste);remix()};
-function remix(){ // まだ見ていない先の並びに好みを反映
+function remix(extra=[]){ // まだ見ていない先の並びに好みを反映
   const head=list.slice(0,idx+2),h=new Set(head.map(v=>v.id));if(demo)return;
-  const rest=arrange(list.filter(v=>!h.has(v.id)));list=[...head,...rest];
+  const rest=arrange([...list,...extra].filter((v,i,a)=>!h.has(v.id)&&a.findIndex(x=>x.id===v.id)===i));list=[...head,...rest];
   const s=[...document.querySelectorAll('#slides .slide')].slice(idx+2);s.forEach(e=>e.remove());
   $('slides').insertAdjacentHTML('beforeend',rest.map(slide).join('')+endSlide());layout();
 }
 $('like').onclick=()=>{const v=list[idx];if(!v)return;const on=!liked[v.id];on?liked[v.id]=Date.now():delete liked[v.id];if(!v.demo){store.set('liked',liked);learn(v.topic,on?1:-1)}rail(v)};
-$('save').onclick=()=>{const v=list[idx];if(!v)return;if(v.demo)return toast('サンプルは保存できません');if(v.tt)return toast('TikTokは、右上の「TikTok」の一覧に残っています');
+$('save').onclick=()=>{const v=list[idx];if(!v)return;if(v.demo)return toast('サンプルは保存できません');if(v.tt)return toast('TikTokは、「…」の「TikTokを追加」の一覧に残っています');
   saved[v.id]?delete saved[v.id]:saved[v.id]=Date.now();store.set('saved',saved);rail(v);toast(saved[v.id]?'保存しました':'保存を外しました')};
 $('nope').onclick=()=>{const v=list[idx];if(!v)return;if(v.tt){TT.remove(v.tt);go(idx+1);return toast('TikTokの一覧から外しました')}if(!v.demo)learn(v.topic,-1);go(idx+1);
   toast(`「${v.topic}」を減らします`,v.demo?'':'このチャンネルを出さない',()=>{blocked[v.cid]=1;store.set('blocked',blocked);remix();toast('このチャンネルは出しません')})};
@@ -283,7 +283,10 @@ $('demo').onclick=()=>{
 const insert=a=>{const h=demo?[]:list.slice(0,idx+1);list=[...h,...a,...(demo?[]:list.slice(idx+1)).filter(v=>!a.some(x=>x.id===v.id))];demo=false;
   [...document.querySelectorAll('#slides .slide')].slice(h.length).forEach(e=>e.remove());
   $('slides').insertAdjacentHTML('beforeend',list.slice(h.length).map(slide).join('')+endSlide());layout();if(h.length)go(h.length);else{idx=-1;settle()}};
-TT.init({$,esc,store,toast,feed,insert,opt:()=>opt,next:()=>go(idx+1)});
+const ctx={$,esc,store,toast,feed,insert,go:i=>go(i),opt:()=>opt,next:()=>go(idx+1),list:()=>list,idx:()=>idx,pool:()=>pool,saved:()=>saved,seen:()=>seen,blocked:()=>blocked,topics:()=>topics,url,num,ago,
+  addTopic:q=>{if(!topics.some(t=>t.q===q)){topics.push({q,w:1});keepTopics()}},mixin:()=>{if(key&&!demo)remix(TT.items())},
+  pause:()=>{try{yt?.pauseVideo?.()}catch{};TT.hold('pause')},resume:()=>{if(!TT.hold('play')&&want)try{yt?.playVideo?.()}catch{}}};
+TT.init(ctx);window.SKIN?.init(ctx);
 addEventListener('pagehide',()=>store.set('seen',seen));
 key?start():(draw(),openStart());
 }
