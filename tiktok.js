@@ -1,43 +1,89 @@
 /* TikTok: リンクを貼って追加し、公式プレーヤーで流す */
 var TT=(()=>{
-let c,box,frame,cur='',tried=false,timer,wt;const warm=new Map();
+let c,box,veil,solo=null;
 const load=()=>c?c.store.get('tt',{}):{};
 const item=([id,t])=>({id:'tt'+id,tt:id,topic:'TikTok',title:t.who?'@'+t.who+' の動画':t.im?'いいねしたTikTok':'追加したTikTok',at:t.at,im:t.im,url:'https://www.tiktok.com/@'+(t.who||'i')+'/video/'+id});
 const mine=()=>Object.entries(load()).sort((a,b)=>b[1].at-a[1].at).map(item);
 /* テーマごとに選んだ人気TikTok(stock.js)。idの上位32ビットが投稿日時 */
 const stock=()=>{const no=c.store.get('ttno',{}),has=load(),b=c.blocked(),on=new Set(c.topics().map(t=>t.q));return (window.STOCK||[]).filter(([id,who,q])=>on.has(q)&&!no[id]&&!has[id]&&!b['tt@'+who]).map(([id,who,q,title,dur])=>({id:'tt'+id,tt:id,stock:1,dur,topic:q,cid:'tt@'+who,ch:'@'+who,title,at:Number(BigInt(id)>>32n)*1e3,url:'https://www.tiktok.com/@'+who+'/video/'+id}))};
 const items=()=>[...mine(),...stock()];
-const post=type=>frame?.contentWindow?.postMessage({type,'x-tiktok-player':true},'https://www.tiktok.com');
-function stop(){clearTimeout(timer);cur='';if(frame){frame.remove();frame=null}if(box)box.style.visibility='hidden'}
-const make=id=>{const f=document.createElement('iframe');f.allow='autoplay; fullscreen; encrypted-media';f.title='TikTok';f.style.cssText='position:absolute;inset:0;width:100%;height:100%;border:0;visibility:hidden';f.src='https://www.tiktok.com/player/v1/'+id+'?autoplay=1&rel=0&description=1&loop='+(c.opt().auto?0:1);box.append(f);return f};
-/* この先3本の中のTikTokを、2本まで裏で読み込む。無音で始まった瞬間に止めて待たせる */
-function ahead(){const L=c.list?.()||[],i=c.idx?.()??0,n=L.slice(i+1,i+4).filter(v=>v.tt&&v.tt!==cur).slice(0,2).map(v=>v.tt);for(const [k,f] of warm)if(!n.includes(k)){f.remove();warm.delete(k)}for(const k of n)if(!warm.has(k))warm.set(k,make(k))}
+const O='https://www.tiktok.com',say=(f,type,value)=>f?.contentWindow?.postMessage({type,value,'x-tiktok-player':true},O);
+function make(id,more){const f=document.createElement('iframe');f.allow='autoplay; fullscreen; encrypted-media';f.title='TikTok';f.style.cssText='position:absolute;inset:0;width:100%;height:100%;border:0;visibility:hidden';f.src=O+'/player/v1/'+id+'?autoplay=1&rel=0&description=1'+(more.length?'&playlist_controls=0&loop=0&playlist='+more.join(','):'&loop='+(c.opt().auto?0:1));box.prepend(f);return f}
+/* 1つのプレーヤーに最大20本を並べ、開いたまま次へ送る。動画ごとに開き直すと、iPhoneが音の許可を忘れるため。
+   離れるときに今の動画を終わりまで送ると、プレーヤーが次の動画へ進む。次は頭で止めて待たせる */
+let P=null,cur=null,muted=false,tried=0,timer,late;
+const same=(a,b)=>!a||!b||Math.abs(a-b)<1.2;
+function open(first){
+  P?.f.remove();const L=c.list(),i=c.idx(),ids=[],add=v=>{if(v?.tt&&!ids.includes(v.tt)&&ids.length<20)ids.push(v.tt)};
+  add(first);L.slice(Math.max(0,i)).forEach(add);if(!ids.length)return P=null;
+  const seen=c.seen();items().filter(v=>!seen[v.id]).sort(()=>Math.random()-.5).forEach(add);
+  P={ids,pos:0,goal:0,dur:0,old:0,st:-1,f:make(ids[0],ids.slice(1)),len:Object.fromEntries(items().map(v=>[v.tt,v.dur||0]))};
+}
+const on=()=>!!cur&&!solo&&!!P&&P.ids[P.pos]===cur;
+const front=()=>solo||(on()?P.f:null);
+function pump(){
+  if(!P||P.pos>=P.goal)return;clearTimeout(late);
+  say(P.f,'mute');say(P.f,'play');if(P.dur)say(P.f,'seekTo',Math.max(0,P.dur-.05));
+  const p=P,n=P.pos;late=setTimeout(()=>{if(P===p&&P.pos===n&&P.pos<P.goal)(p.miss=(p.miss||0)+1)>5?cur?open({tt:cur}):open():pump()},1200);
+}
+function start(){tried=0;const f=front();if(!f)return;f.style.visibility='inherit';say(f,'play');if(c.opt().sound)loud()}
+function loud(){tried=Date.now();say(front(),'unMute')}
+const cover=()=>{veil.style.display=on()&&!(muted&&c.opt().sound)?'block':'none'};
+function leave(){
+  clearTimeout(timer);if(solo){solo.remove();solo=null}
+  else if(on()){P.f.style.visibility='hidden';if(P.pos+1<P.ids.length){P.goal=P.pos+1;pump()}else{P.f.remove();P=null}}
+  cur=null;tried=0;
+}
+function stop(){leave();if(box){box.style.visibility='hidden';cover()}}
 function play(v){
-  stop();clearTimeout(wt);wt=setTimeout(ahead,700);if(!v.tt)return false;
-  cur=v.tt;tried=false;box.style.visibility='visible';
-  const w=warm.get(v.tt);warm.delete(v.tt);frame=w||make(v.tt);frame.style.visibility='inherit';if(w)post('play');
-  timer=setTimeout(()=>c.toast('始まらないときは、動画を1回タップしてください'),5000);
+  stop();if(!v.tt){if(!P)setTimeout(()=>{if(!P&&!cur)open()},700);return false}
+  cur=v.tt;box.style.visibility='visible';
+  const k=P?P.ids.indexOf(cur,P.pos):-1;
+  if(!P)open(v);else if(k<0||k-P.pos>3)solo=make(cur,[]);else if(k>P.pos){P.goal=k;pump()}
+  if(solo||on()&&P.pos>=P.goal)start();cover();
+  timer=setTimeout(()=>c.toast('始まらないときは、動画を1回タップしてください'),6000);
   return true;
 }
+/* プレーヤーの中で直接スワイプされたときは、こちらの画面も同じ向きに動かす */
+function slid(d){const id=cur,back=P.pos>0&&d&&P.len[P.ids[P.pos-1]]&&same(d,P.len[P.ids[P.pos-1]])&&!(P.len[P.ids[P.pos+1]]&&same(d,P.len[P.ids[P.pos+1]]));
+  P.f.style.visibility='hidden';P.pos+=back?-1:1;P.goal=P.pos;P.dur=d;cur=null;say(P.f,'mute');say(P.f,'pause');c.go(c.idx()+(back?-1:1))}
 addEventListener('message',e=>{
-  if(e.origin==='https://www.tiktok.com'&&e.data?.type==='onStateChange'&&e.data.value===1)for(const f of warm.values())if(e.source===f.contentWindow)f.contentWindow.postMessage({type:'pause','x-tiktok-player':true},e.origin);
-  if(!frame||e.source!==frame.contentWindow||e.origin!=='https://www.tiktok.com'||!e.data?.['x-tiktok-player'])return;
-  const {type,value}=e.data;
+  if(e.origin!==O||!e.data?.['x-tiktok-player'])return;
+  const {type,value}=e.data,main=P&&e.source===P.f.contentWindow;if(!main&&e.source!==solo?.contentWindow)return;
+  const shown=main?on():true;
+  if(type==='onMute'){if(shown){muted=!!value;cover()}return}
+  if(type==='onPlayerReady'&&shown&&!P?.wait)return start();
+  if(type==='onCurrentTime'&&shown)clearTimeout(timer);
+  if(main&&type==='onCurrentTime'){
+    const d=value?.duration||0,x=value?.currentTime||0;if(!d)return;
+    if(P.wait){if(d===P.old&&Date.now()-P.wait<1500)return;P.wait=0;P.miss=0;P.dur=d;P.st=1;
+      const w=P.len[P.ids[P.pos]];if(!same(d,w)){const k=P.ids.findIndex((id,i)=>i>P.pos&&P.len[id]&&same(d,P.len[id]));if(k>0){P.pos=k;P.goal=Math.max(P.goal,k)}}
+      if(P.pos<P.goal)return pump();
+      if(on())start(),cover();else{say(P.f,'pause');say(P.f,'seekTo',0);if(cur&&!solo){solo=make(cur,[]);start();cover()}}
+      return}
+    if(P.dur&&Math.abs(d-P.dur)>.01&&P.pos>=P.goal){if(shown)slid(d);return}
+    if(!P.dur){P.dur=d;if(P.pos<P.goal)return pump();if(!shown){say(P.f,'pause');say(P.f,'seekTo',0)}return}
+    if(shown&&x>d-1.2&&!P.turn&&(!c.opt().auto||document.querySelector('dialog[open]'))){const p=P,id=cur;P.turn=setTimeout(()=>{p.turn=0;if(P===p&&cur===id)say(P.f,'seekTo',0)},Math.max(0,(d-x-.2)*1e3))}
+    return}
   if(type==='onStateChange'){
-    if(value===1){
-      clearTimeout(timer);
-      if(c.opt().sound&&!tried){tried=Date.now();post('unMute')}
-    }else if(value===2&&tried&&Date.now()-tried<1200){
-      tried=1;post('mute');post('play');c.toast('音は、動画の中のスピーカーを押すと出ます');
-    }else if(value===0&&c.opt().auto&&!document.querySelector('dialog[open]'))c.next();
-  }else if(type==='onPlayerError'&&value?.errorCode!==3002){c.toast('再生できないTikTokなので次へ進みます');const id=cur;setTimeout(()=>{if(cur===id)c.next()},900)}
+    if(main)P.st=value;
+    if(main&&value===0){
+      if(P.pos+1<P.ids.length){const p=P;P.pos++;P.goal=Math.max(P.goal,P.pos);P.old=P.dur;P.dur=0;P.wait=Date.now();clearTimeout(late);for(const ms of[120,400,800,1600])setTimeout(()=>{if(P===p&&P.wait&&P.st!==1)say(P.f,'play')},ms)}
+      if(shown){P.f.style.visibility='hidden';say(P.f,'mute');const last=P.ids[P.pos]===cur;cur=null;if(last){P.f.remove();P=null}c.next()}
+      return}
+    if(!shown)return;
+    if(value===1){clearTimeout(timer);if(c.opt().sound&&!tried)loud()}
+    else if(value===2&&tried>1&&Date.now()-tried<1200){tried=1;const f=front();say(f,'mute');say(f,'play');muted=true;cover();c.toast('音は、動画の中のスピーカーを1回押すと出ます')}
+    else if(value===0&&c.opt().auto&&!document.querySelector('dialog[open]'))c.next();
+  }else if(type==='onPlayerError'&&value?.errorCode!==3002&&shown){c.toast('再生できないTikTokなので次へ進みます');const id=cur;setTimeout(()=>{if(cur===id)c.next()},900)}
 });
-const sound=on=>{if(!cur)return false;post(on?'unMute':'mute');return true};
-const hold=t=>{if(!cur)return false;post(t);return true};
+const sound=on=>{if(!cur)return false;if(on)loud();else{tried=1;say(front(),'mute')}return true};
+const hold=t=>{if(!cur)return false;say(front(),t);return true};
 const place=s=>{if(box){box.style.top=s.top;box.style.left=s.left}};
 /* YouTube 2本ごとにTikTokを1本はさむ。一度見たものも3時間あければまた流す */
 function mix(out,all,seen){
   const a=all.filter(v=>v.tt),now=Date.now(),luck=new Map(a.map(v=>[v,Math.random()**(1/(v.stock?c.weight(v.topic):1))])),t=[...a.filter(v=>!seen[v.id]&&!v.im&&!v.stock),...a.filter(v=>!seen[v.id]&&(v.im||v.stock)).sort((x,y)=>luck.get(y)-luck.get(x)),...a.filter(v=>now-seen[v.id]>(v.stock?6048e5:108e5)).sort((x,y)=>seen[x.id]-seen[y.id])],r=[];
+  if(P){const q=v=>{const k=P.ids.indexOf(v.tt,P.pos);return k<0||P.ids[k]===cur?99:k};t.sort((x,y)=>q(x)-q(y))}
   out.forEach((v,i)=>{r.push(v);if(i%2&&t.length)r.push(t.shift())});
   return [...r,...t.slice(0,out.length?0:3)];
 }
@@ -67,6 +113,7 @@ function draw(){
 function init(ctx){
   c=ctx;const $=c.$;
   box=document.createElement('div');box.id='tplayer';box.style.cssText='position:absolute;z-index:1;visibility:hidden';c.feed.prepend(box);
+  veil=document.createElement('div');veil.style.cssText='position:absolute;inset:64px 0 70px;display:none';veil.onclick=()=>say(front(),P?.st===1?'pause':'play');box.append(veil);
   $('openSaved').insertAdjacentHTML('afterend','<button id="openTik"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>TikTokを追加</button>');
   document.body.insertAdjacentHTML('beforeend',`<dialog id="dTik" aria-labelledby="t4"><div class="sheet"><header><h1 id="t4" tabindex="-1" autofocus style="outline:0">TikTokを追加</h1><button class="x" id="ttX">完了</button></header>
 <p>TikTokで見たい動画の「共有」→「リンクをコピー」を押してから、ここに戻ってください。</p>
