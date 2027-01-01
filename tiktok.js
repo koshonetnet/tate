@@ -1,22 +1,23 @@
 /* TikTok: リンクを貼って追加し、公式プレーヤーで流す */
 var TT=(()=>{
-let c,box,frame,cur='',tried=false,timer;
+let c,box,frame,cur='',tried=false,timer,wt;const warm=new Map();
 const load=()=>c?c.store.get('tt',{}):{};
 const item=([id,t])=>({id:'tt'+id,tt:id,topic:'TikTok',title:t.who?'@'+t.who+' の動画':t.im?'いいねしたTikTok':'追加したTikTok',at:t.at,im:t.im,url:'https://www.tiktok.com/@'+(t.who||'i')+'/video/'+id});
 const items=()=>Object.entries(load()).sort((a,b)=>b[1].at-a[1].at).map(item);
 const post=type=>frame?.contentWindow?.postMessage({type,'x-tiktok-player':true},'https://www.tiktok.com');
-function stop(){clearTimeout(timer);cur='';if(frame){frame.remove();frame=null}if(box)box.hidden=true}
+function stop(){clearTimeout(timer);cur='';if(frame){frame.remove();frame=null}if(box)box.style.visibility='hidden'}
+const make=id=>{const f=document.createElement('iframe');f.allow='autoplay; fullscreen; encrypted-media';f.title='TikTok';f.style.cssText='position:absolute;inset:0;width:100%;height:100%;border:0;visibility:hidden';f.src='https://www.tiktok.com/player/v1/'+id+'?autoplay=1&rel=0&description=1&loop='+(c.opt().auto?0:1);box.append(f);return f};
+/* この先3本の中のTikTokを、2本まで裏で読み込む。無音で始まった瞬間に止めて待たせる */
+function ahead(){const L=c.list?.()||[],i=c.idx?.()??0,n=L.slice(i+1,i+4).filter(v=>v.tt&&v.tt!==cur).slice(0,2).map(v=>v.tt);for(const [k,f] of warm)if(!n.includes(k)){f.remove();warm.delete(k)}for(const k of n)if(!warm.has(k))warm.set(k,make(k))}
 function play(v){
-  stop(); if(!v.tt)return false;
-  cur=v.tt;tried=false;box.hidden=false;
-  frame=document.createElement('iframe');frame.allow='autoplay; fullscreen; encrypted-media';frame.title='TikTok';
-  frame.style.cssText='display:block;width:100%;height:100%;border:0';
-  frame.src='https://www.tiktok.com/player/v1/'+v.tt+'?autoplay=1&rel=0&description=1&loop='+(c.opt().auto?0:1);
-  box.append(frame);
+  stop();clearTimeout(wt);wt=setTimeout(ahead,700);if(!v.tt)return false;
+  cur=v.tt;tried=false;box.style.visibility='visible';
+  const w=warm.get(v.tt);warm.delete(v.tt);frame=w||make(v.tt);frame.style.visibility='inherit';if(w)post('play');
   timer=setTimeout(()=>c.toast('始まらないときは、動画を1回タップしてください'),5000);
   return true;
 }
 addEventListener('message',e=>{
+  if(e.origin==='https://www.tiktok.com'&&e.data?.type==='onStateChange'&&e.data.value===1)for(const f of warm.values())if(e.source===f.contentWindow)f.contentWindow.postMessage({type:'pause','x-tiktok-player':true},e.origin);
   if(!frame||e.source!==frame.contentWindow||e.origin!=='https://www.tiktok.com'||!e.data?.['x-tiktok-player'])return;
   const {type,value}=e.data;
   if(type==='onStateChange'){
@@ -62,7 +63,7 @@ function draw(){
 }
 function init(ctx){
   c=ctx;const $=c.$;
-  box=document.createElement('div');box.id='tplayer';box.hidden=true;box.style.cssText='position:absolute;z-index:1;background:#000';c.feed.prepend(box);
+  box=document.createElement('div');box.id='tplayer';box.style.cssText='position:absolute;z-index:1;visibility:hidden';c.feed.prepend(box);
   $('openSaved').insertAdjacentHTML('afterend','<button id="openTik"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>TikTokを追加</button>');
   document.body.insertAdjacentHTML('beforeend',`<dialog id="dTik" aria-labelledby="t4"><div class="sheet"><header><h1 id="t4" tabindex="-1" autofocus style="outline:0">TikTokを追加</h1><button class="x" id="ttX">完了</button></header>
 <p>TikTokで見たい動画の「共有」→「リンクをコピー」を押してから、ここに戻ってください。</p>
