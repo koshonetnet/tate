@@ -87,7 +87,7 @@ function arrange(items){
   const by={},per={},n={},out=[];
   const score=v=>Math.log10(v.views+10)/Math.pow((Date.now()-new Date(v.at))/36e5+6,.35);
   for(const v of [...items].sort((a,b)=>score(b)-score(a))){
-    if(seen[v.id]||blocked[v.cid]||!topics.some(t=>t.q===v.topic))continue;
+    if(v.tt||seen[v.id]||blocked[v.cid]||!topics.some(t=>t.q===v.topic))continue;
     per[v.cid]=(per[v.cid]||0)+1;if(per[v.cid]>3)continue;
     (by[v.topic]??=[]).push(v);
   }
@@ -98,15 +98,15 @@ function arrange(items){
     const t=q[0]; let i=by[t].findIndex(v=>v.cid!==last); if(i<0)i=0;
     const v=by[t].splice(i,1)[0]; n[t]=(n[t]||0)+1; last=v.cid; out.push(v);
   }
-  return out;
+  return TT.mix(out,items,seen);
 }
 
 /* ---- 画面 ---- */
 const feed=$('feed');
 const num=n=>n>=1e8?(n/1e8).toFixed(1)+'億':n>=1e4?(n/1e4).toFixed(n<1e5?1:0)+'万':n.toLocaleString();
 const ago=d=>{const h=(Date.now()-new Date(d))/36e5;return h<1?'たった今':h<24?Math.floor(h)+'時間前':Math.floor(h/24)+'日前'};
-const url=v=>'https://www.youtube.com/shorts/'+encodeURIComponent(v.id);
-const slide=v=>`<section class="slide" data-id="${esc(v.id)}"><div class="stage"><div class="box" style="${v.demo?'background:'+v.demo:`background-image:url(&quot;${esc(encodeURI(v.img))}&quot;)`}">${v.demo?`<span>${esc(v.ch)}</span>`:''}</div></div>
+const url=v=>v.url||'https://www.youtube.com/shorts/'+encodeURIComponent(v.id);
+const slide=v=>v.tt?TT.slide(v):`<section class="slide" data-id="${esc(v.id)}"><div class="stage"><div class="box" style="${v.demo?'background:'+v.demo:`background-image:url(&quot;${esc(encodeURI(v.img))}&quot;)`}">${v.demo?`<span>${esc(v.ch)}</span>`:''}</div></div>
 <div class="info"><p><b>${esc(v.topic)}</b>${v.demo?'サンプル':`${num(v.views)}回 ・ ${ago(v.at)} ・ ${esc(v.ch)}`}</p><h2>${v.demo?esc(v.title):`<a href="${url(v)}" target="_blank" rel="noopener">${esc(v.title)}</a>`}</h2></div></section>`;
 function endSlide(){
   const t=busy?['動画を集めています','テーマごとに新しい動画を探しています。']:note?['集められませんでした',note]:demo?['サンプルはここまで','APIキーを登録すると本物の動画が流れます。']:['ここまで全部見ました','見た動画はもう出てきません。'];
@@ -124,13 +124,13 @@ function layout(){
   const st=document.querySelector('.stage'); if(!st)return;
   const w=Math.floor(Math.min(st.clientWidth,st.clientHeight*9/16)),h=Math.floor(w*16/9);
   let c=$('boxCss'); if(!c){c=document.createElement('style');c.id='boxCss';document.head.append(c)}
-  c.textContent=`.box,#player{width:${w}px;height:${h}px}`;
+  c.textContent=`.box,#player,#tplayer{width:${w}px;height:${h}px}`;
   place();
 }
 function place(){
   const b=feed.querySelectorAll('.slide')[idx]?.querySelector('.box'); if(!b)return;
   const r=b.getBoundingClientRect(),f=feed.getBoundingClientRect();
-  $('player').style.top=r.top-f.top+feed.scrollTop+'px'; $('player').style.left=r.left-f.left+'px';
+  $('player').style.top=r.top-f.top+feed.scrollTop+'px'; $('player').style.left=r.left-f.left+'px'; TT.place($('player').style);
 }
 const ro=new ResizeObserver(()=>{const i=idx;layout();if(i>0)feed.scrollTop=i*H;place()});ro.observe(feed);
 
@@ -140,7 +140,7 @@ function settle(){
   const i=Math.max(0,Math.min(list.length,Math.round(feed.scrollTop/(H||1))));
   if(i===idx)return; idx=i;
   const v=list[i]; rail(v);
-  if(!v){$('player').hidden=true;try{yt?.pauseVideo?.()}catch{};return}
+  if(!v){TT.stop();$('player').hidden=true;try{yt?.pauseVideo?.()}catch{};return}
   if(!v.demo){seen[v.id]=Date.now();store.set('seen',seen);play(v)}
   if(!demo&&!busy&&!note&&i>=list.length-4)refill();
 }
@@ -153,8 +153,9 @@ const go=i=>feed.scrollTo({top:Math.max(0,i)*H,behavior:matchMedia('(prefers-red
 /* ---- プレーヤー(1つを使い回すので、音の設定が次の動画にも引き継がれる) ---- */
 let yt=null,ready=false,want='';
 function play(v){
+  if(TT.play(v)){want='';$('player').hidden=true;try{yt?.pauseVideo?.()}catch{};place();return}
   want=v.id; $('player').hidden=false; place();
-  if(ready){yt.loadVideoById(v.id);nudge();return}
+  if(ready){opt.sound?yt.unMute():yt.mute();yt.loadVideoById(v.id);nudge();return}
   if(yt||$('ytapi'))return;
   window.onYouTubeIframeAPIReady=()=>{
     const first=want;
@@ -178,7 +179,7 @@ function soundUI(){
   $('sound').innerHTML=`<svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.500L12 18.500v-13L7.500 9.500z"/><path d="${opt.sound?'M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11':'M16 9.500l5 5M21 9.500l-5 5'}"/></svg>${opt.sound?'音オン':'音オフ'}`;
 }
 $('sound').onclick=()=>{
-  opt.sound=!opt.sound;store.set('opt',opt);soundUI();if(!ready)return;
+  opt.sound=!opt.sound;store.set('opt',opt);soundUI();if(TT.sound(opt.sound)||!ready)return;
   if(opt.sound){yt.unMute();yt.setVolume(100);yt.playVideo();nudge()}else yt.mute();
 };
 soundUI();
@@ -201,7 +202,7 @@ async function refill(fresh){
   return add.length;
 }
 function start(){
-  demo=false;note='';list=arrange(pool.items);draw();
+  demo=false;note='';list=arrange([...pool.items,...TT.items()]);draw();
   if(Date.now()-pool.at>3*36e5||list.length<5)refill(pool.at===0||Date.now()-pool.at>3*36e5);
 }
 function restart(){$('player').hidden=true;try{yt?.pauseVideo?.()}catch{};pool={at:0,items:[],tokens:{}};store.set('pool',pool);start()}
@@ -221,9 +222,9 @@ function remix(){ // まだ見ていない先の並びに好みを反映
   $('slides').insertAdjacentHTML('beforeend',rest.map(slide).join('')+endSlide());layout();
 }
 $('like').onclick=()=>{const v=list[idx];if(!v)return;const on=!liked[v.id];on?liked[v.id]=Date.now():delete liked[v.id];if(!v.demo){store.set('liked',liked);learn(v.topic,on?1:-1)}rail(v)};
-$('save').onclick=()=>{const v=list[idx];if(!v)return;if(v.demo)return toast('サンプルは保存できません');
+$('save').onclick=()=>{const v=list[idx];if(!v)return;if(v.demo)return toast('サンプルは保存できません');if(v.tt)return toast('TikTokは、右上の「TikTok」の一覧に残っています');
   saved[v.id]?delete saved[v.id]:saved[v.id]=Date.now();store.set('saved',saved);rail(v);toast(saved[v.id]?'保存しました':'保存を外しました')};
-$('nope').onclick=()=>{const v=list[idx];if(!v)return;if(!v.demo)learn(v.topic,-1);go(idx+1);
+$('nope').onclick=()=>{const v=list[idx];if(!v)return;if(v.tt){TT.remove(v.tt);go(idx+1);return toast('TikTokの一覧から外しました')}if(!v.demo)learn(v.topic,-1);go(idx+1);
   toast(`「${v.topic}」を減らします`,v.demo?'':'このチャンネルを出さない',()=>{blocked[v.cid]=1;store.set('blocked',blocked);remix();toast('このチャンネルは出しません')})};
 $('share').onclick=async()=>{const v=list[idx];if(!v)return;if(v.demo)return toast('サンプルは共有できません');
   try{if(navigator.share)await navigator.share({title:v.title,url:url(v)});else{await navigator.clipboard.writeText(url(v));toast('リンクをコピーしました')}}
@@ -279,6 +280,10 @@ $('demo').onclick=()=>{
   $('dStart').close();draw();
 };
 
+const insert=a=>{const h=demo?[]:list.slice(0,idx+1);list=[...h,...a,...(demo?[]:list.slice(idx+1)).filter(v=>!a.some(x=>x.id===v.id))];demo=false;
+  [...document.querySelectorAll('#slides .slide')].slice(h.length).forEach(e=>e.remove());
+  $('slides').insertAdjacentHTML('beforeend',list.slice(h.length).map(slide).join('')+endSlide());layout();if(h.length)go(h.length);else{idx=-1;settle()}};
+TT.init({$,esc,store,toast,feed,insert,opt:()=>opt,next:()=>go(idx+1)});
 addEventListener('pagehide',()=>store.set('seen',seen));
 key?start():(draw(),openStart());
 }
