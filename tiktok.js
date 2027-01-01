@@ -2,7 +2,7 @@
 var TT=(()=>{
 let c,box,frame,cur='',tried=false,timer;
 const load=()=>c?c.store.get('tt',{}):{};
-const item=([id,t])=>({id:'tt'+id,tt:id,topic:'TikTok',title:t.who?'@'+t.who+' の動画':'追加したTikTok',at:t.at,url:'https://www.tiktok.com/@'+(t.who||'i')+'/video/'+id});
+const item=([id,t])=>({id:'tt'+id,tt:id,topic:'TikTok',title:t.who?'@'+t.who+' の動画':t.im?'いいねしたTikTok':'追加したTikTok',at:t.at,im:t.im,url:'https://www.tiktok.com/@'+(t.who||'i')+'/video/'+id});
 const items=()=>Object.entries(load()).sort((a,b)=>b[1].at-a[1].at).map(item);
 const post=type=>frame?.contentWindow?.postMessage({type,'x-tiktok-player':true},'https://www.tiktok.com');
 function stop(){clearTimeout(timer);cur='';if(frame){frame.remove();frame=null}if(box)box.hidden=true}
@@ -29,12 +29,13 @@ addEventListener('message',e=>{
   }else if(type==='onPlayerError'&&value?.errorCode!==3002){c.toast('再生できないTikTokなので次へ進みます');const id=cur;setTimeout(()=>{if(cur===id)c.next()},900)}
 });
 const sound=on=>{if(!cur)return false;post(on?'unMute':'mute');return true};
+const hold=t=>{if(!cur)return false;post(t);return true};
 const place=s=>{if(box){box.style.top=s.top;box.style.left=s.left}};
-/* YouTube 2本ごとに、まだ見ていないTikTokを1本はさむ */
+/* YouTube 2本ごとにTikTokを1本はさむ。一度見たものも3時間あければまた流す */
 function mix(out,all,seen){
-  const t=all.filter(v=>v.tt&&!seen[v.id]),r=[];
+  const a=all.filter(v=>v.tt),now=Date.now(),t=[...a.filter(v=>!seen[v.id]&&!v.im),...a.filter(v=>!seen[v.id]&&v.im).sort(()=>Math.random()-.5),...a.filter(v=>now-seen[v.id]>108e5).sort((x,y)=>seen[x.id]-seen[y.id])],r=[];
   out.forEach((v,i)=>{r.push(v);if(i%2&&t.length)r.push(t.shift())});
-  return [...r,...t];
+  return [...r,...t.slice(0,out.length?0:3)];
 }
 const slide=v=>`<section class="slide" data-id="${v.id}"><div class="stage"><div class="box"></div></div><div class="info"><p><b>TikTok</b>${new Date(v.at).toLocaleDateString('ja-JP',{month:'long',day:'numeric'})}に追加</p><h2><a href="${c.esc(v.url)}" target="_blank" rel="noopener">${c.esc(v.title)}</a></h2></div></section>`;
 function remove(id){const a=load();delete a[id];c.store.set('tt',a)}
@@ -57,12 +58,12 @@ async function add(text){
   c.toast(`${ok.length}本追加しました`+(bad?`(${bad}本は読み込めず)`:''));
 }
 function draw(){
-  c.$('ttList').innerHTML=items().map(v=>`<div class="sv" style="grid-template-columns:minmax(0,1fr) 52px 52px"><a href="${c.esc(v.url)}" target="_blank" rel="noopener">${c.esc(v.title)}<small>${new Date(v.at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})}に追加</small></a><button class="x" style="min-width:0" data-p="${v.tt}">見る</button><button class="del" data-d="${v.tt}">外す</button></div>`).join('')||'<p>まだありません。</p>';
+  c.$('ttList').innerHTML=items().slice(0,60).map(v=>`<div class="sv" style="grid-template-columns:minmax(0,1fr) 52px 52px"><a href="${c.esc(v.url)}" target="_blank" rel="noopener">${c.esc(v.title)}<small>${new Date(v.at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})}に追加</small></a><button class="x" style="min-width:0" data-p="${v.tt}">見る</button><button class="del" data-d="${v.tt}">外す</button></div>`).join('')||'<p>まだありません。</p>';
 }
 function init(ctx){
   c=ctx;const $=c.$;
   box=document.createElement('div');box.id='tplayer';box.hidden=true;box.style.cssText='position:absolute;z-index:1;background:#000';c.feed.prepend(box);
-  $('openSaved').insertAdjacentHTML('afterend','<button id="openTik"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>TikTok</button>');
+  $('openSaved').insertAdjacentHTML('afterend','<button id="openTik"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>TikTokを追加</button>');
   document.body.insertAdjacentHTML('beforeend',`<dialog id="dTik" aria-labelledby="t4"><div class="sheet"><header><h1 id="t4" tabindex="-1" autofocus style="outline:0">TikTokを追加</h1><button class="x" id="ttX">完了</button></header>
 <p>TikTokで見たい動画の「共有」→「リンクをコピー」を押してから、ここに戻ってください。</p>
 <button class="btn" id="ttPaste">コピーしたリンクを追加</button>
@@ -74,5 +75,5 @@ function init(ctx){
   $('ttPaste').onclick=async()=>{let t;try{t=await navigator.clipboard.readText()}catch{$('ttMsg').textContent='自動で貼れませんでした。下の欄を長押しして「ペースト」してください。';return}add(t)};
   $('ttList').onclick=e=>{const {p,d}=e.target.dataset;if(d){remove(d);draw()}if(p){$('dTik').close();c.insert([item([p,load()[p]])])}};
 }
-return {init,items,play,stop,sound,place,mix,slide,remove};
+return {hold,init,items,play,stop,sound,place,mix,slide,remove};
 })();
