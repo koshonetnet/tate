@@ -19,7 +19,7 @@ const store={
 const TOPICS=[['阪神タイガース',2],['AI',1],['Apple',1],['経済',1],['パチンコ',1],['芸能',1],['政治',1]].map(([q,w])=>({q,w}));
 let key=store.get('key','');
 let topics=store.get('topics',TOPICS);
-let opt={vert:true,auto:true,days:7,max:120,...store.get('opt',{})};
+let opt={vert:true,auto:true,sound:true,days:7,max:120,...store.get('opt',{})};
 let taste=store.get('taste',{});          // テーマごとの好み(-4〜4)
 let blocked=store.get('blocked',{});      // 出さないチャンネル
 let seen=prune(store.get('seen',{}));     // 一度見た動画
@@ -154,12 +154,12 @@ const go=i=>feed.scrollTo({top:Math.max(0,i)*H,behavior:matchMedia('(prefers-red
 let yt=null,ready=false,want='';
 function play(v){
   want=v.id; $('player').hidden=false; place();
-  if(ready){yt.loadVideoById(v.id);return}
+  if(ready){yt.loadVideoById(v.id);nudge();return}
   if(yt||$('ytapi'))return;
   window.onYouTubeIframeAPIReady=()=>{
     const first=want;
-    yt=new YT.Player('yt',{videoId:first,width:'100%',height:'100%',playerVars:{autoplay:1,mute:1,playsinline:1,rel:0,origin:location.origin},
-      events:{onReady(){ready=true;if(want!==first)yt.loadVideoById(want);else yt.playVideo()},
+    yt=new YT.Player('yt',{videoId:first,width:'100%',height:'100%',playerVars:{autoplay:1,mute:opt.sound?0:1,playsinline:1,rel:0,origin:location.origin},
+      events:{onReady(){ready=true;if(want!==first)yt.loadVideoById(want);else yt.playVideo();nudge()},
         onStateChange(e){if(e.data===0){if(opt.auto&&!document.querySelector('dialog[open]'))go(idx+1);else yt.seekTo(0)}},
         onError(e){if(e.data===153){toast('このアドレスではYouTubeを再生できません。Webに公開したページで開いてください。');return}
           const at=idx;toast('再生できない動画なので次へ進みます');setTimeout(()=>{if(idx===at)go(at+1)},900)}}});
@@ -167,6 +167,21 @@ function play(v){
   const s=document.createElement('script');s.id='ytapi';s.src='https://www.youtube.com/iframe_api';
   s.onerror=()=>{s.remove();toast('YouTubeに接続できませんでした')};document.head.append(s);
 }
+
+/* 音: iPhoneは、動画を一度タップするまで音つきの再生を止めることがある */
+function nudge(){
+  const id=want;
+  if(opt.sound)setTimeout(()=>{if(want===id&&opt.sound&&!$('player').hidden&&[-1,2,5].includes(yt?.getPlayerState?.()))toast('動画を1回タップすると、音つきで再生します')},1800);
+}
+$('like').insertAdjacentHTML('beforebegin','<button id="sound"></button>');
+function soundUI(){
+  $('sound').innerHTML=`<svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.500L12 18.500v-13L7.500 9.500z"/><path d="${opt.sound?'M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11':'M16 9.500l5 5M21 9.500l-5 5'}"/></svg>${opt.sound?'音オン':'音オフ'}`;
+}
+$('sound').onclick=()=>{
+  opt.sound=!opt.sound;store.set('opt',opt);soundUI();if(!ready)return;
+  if(opt.sound){yt.unMute();yt.setVolume(100);yt.playVideo();nudge()}else yt.mute();
+};
+soundUI();
 
 /* ---- 集める ---- */
 async function refill(fresh){
@@ -227,7 +242,7 @@ const keepTopics=()=>store.set('topics',topics);
 $('topics').onchange=e=>{const t=topics[e.target.dataset.i];e.target.tagName==='SELECT'?t.w=+e.target.value:t.q=e.target.value.trim();keepTopics()};
 $('topics').onclick=e=>{if(e.target.className==='del'){topics.splice(e.target.dataset.i,1);keepTopics();drawTopics()}};
 $('addForm').onsubmit=e=>{e.preventDefault();const q=$('newTopic').value.trim();if(q&&!topics.some(t=>t.q===q)){topics.push({q,w:1});keepTopics();drawTopics()}$('newTopic').value=''};
-const keepOpt=()=>{opt={vert:$('sVert').checked,auto:$('sAuto').checked,days:+$('sDays').value,max:+$('sMax').value};store.set('opt',opt)};
+const keepOpt=()=>{opt={...opt,vert:$('sVert').checked,auto:$('sAuto').checked,days:+$('sDays').value,max:+$('sMax').value};store.set('opt',opt)};
 for(const i of['sVert','sAuto','sDays','sMax'])$(i).onchange=keepOpt;
 $('openSet').onclick=()=>{drawTopics();$('sVert').checked=opt.vert;$('sAuto').checked=opt.auto;$('sDays').value=opt.days;$('sMax').value=opt.max;
   $('usage').textContent=`今日の検索: ${used()} / 100回。1回集めるごとに、テーマの数だけ使います。`;$('dSet').showModal()};
