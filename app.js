@@ -25,6 +25,8 @@ let blocked=store.get('blocked',{});      // 出さないチャンネル
 let seen=prune(store.get('seen',{}));     // 一度見た動画
 let liked=prune(store.get('liked',{}));
 let saved=store.get('saved',{});
+const TREND='話題';
+let aff=store.get('aff',{}),since=0,prev=null; // チャンネルごとの好み
 let pool=store.get('pool',{at:0,items:[],tokens:{}});
 if(Date.now()-pool.at>DAY)pool={at:0,items:[],tokens:{}};
 let list=[],idx=-1,demo=false,busy=false,note='';
@@ -51,12 +53,14 @@ const secs=d=>{const m=/^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(d
 async function collect(more){
   const active=topics.filter(t=>t.q.trim());
   if(!active.length)throw Error('テーマがありません。設定から追加してください。');
+  active.push({q:TREND});
   const tokens=more?pool.tokens:{}, found=new Map(), errs=[];
   await Promise.all(active.map(async t=>{
     const k=tokens[t.q]; if(more&&!k?.next)return;
-    const after=k?.after||new Date(Date.now()-opt.days*DAY).toISOString();
+    const after=k?.after||new Date(Date.now()-(t.q===TREND?2:opt.days)*DAY).toISOString();
     const p={part:'snippet',type:'video',maxResults:50,q:t.q+(opt.vert?' #shorts':''),videoDuration:'short',videoEmbeddable:'true',
       publishedAfter:after,regionCode:'JP',relevanceLanguage:'ja',safeSearch:'moderate',fields:'nextPageToken,items(id/videoId)'};
+    if(t.q===TREND)Object.assign(p,{q:'#ショート|話題|バズ',order:'viewCount'});
     if(k?.next)p.pageToken=k.next;
     used(1);
     try{const j=await api('search',p);tokens[t.q]={after,next:j.nextPageToken||''};
@@ -72,7 +76,8 @@ async function collect(more){
       const s=v.snippet,d=secs(v.contentDetails?.duration),w=+v.player?.embedWidth,h=+v.player?.embedHeight;
       if(!d||d>opt.max||s.liveBroadcastContent!=='none')continue;
       if(opt.vert&&w&&h&&w>=h)continue;
-      items.push({id:v.id,title:s.title,ch:s.channelTitle,cid:s.channelId,at:s.publishedAt,views:+v.statistics?.viewCount||0,
+      if(found.get(v.id)===TREND&&!/[ぁ-んァ-ヶ]/.test(s.title))continue;
+      items.push({id:v.id,title:s.title,ch:s.channelTitle,cid:s.channelId,at:s.publishedAt,views:+v.statistics?.viewCount||0,dur:d,
         img:(s.thumbnails?.high||s.thumbnails?.medium||s.thumbnails?.default)?.url||'',topic:found.get(v.id)});
     }
   }));
@@ -84,12 +89,12 @@ async function collect(more){
 /* ---- 並べ方: 勢い×好み、テーマとチャンネルが偏らないように混ぜる ---- */
 const weight=q=>(topics.find(t=>t.q===q)?.w??1)*Math.pow(1.3,taste[q]||0);
 function arrange(items){
-  const by={},per={},n={},out=[];
-  const score=v=>Math.log10(v.views+10)/Math.pow((Date.now()-new Date(v.at))/36e5+6,.35);
+  const by={},per={},n={},out=[],hot=[];
+  const score=v=>Math.log10(v.views+10)/Math.pow((Date.now()-new Date(v.at))/36e5+6,.35)*Math.pow(1.25,aff[v.cid]||0);
   for(const v of [...items].sort((a,b)=>score(b)-score(a))){
-    if(v.tt||seen[v.id]||blocked[v.cid]||!topics.some(t=>t.q===v.topic))continue;
+    if(v.tt||seen[v.id]||blocked[v.cid]||v.topic!==TREND&&!topics.some(t=>t.q===v.topic))continue;
     per[v.cid]=(per[v.cid]||0)+1;if(per[v.cid]>3)continue;
-    (by[v.topic]??=[]).push(v);
+    v.topic===TREND?hot.push(v):(by[v.topic]??=[]).push(v);
   }
   let last='';
   for(;;){
@@ -98,6 +103,8 @@ function arrange(items){
     const t=q[0]; let i=by[t].findIndex(v=>v.cid!==last); if(i<0)i=0;
     const v=by[t].splice(i,1)[0]; n[t]=(n[t]||0)+1; last=v.cid; out.push(v);
   }
+  const gap=Math.max(2,Math.round(4/Math.pow(1.3,taste[TREND]||0))); // 興味4本に話題1本
+  if(!out.length)out.push(...hot);else for(let i=gap;hot.length&&i<=out.length;i+=gap+1)out.splice(i,0,hot.shift());
   return TT.mix(out,items,seen);
 }
 
@@ -139,10 +146,16 @@ feed.addEventListener('scroll',()=>{clearTimeout(timer);const p=feed.scrollTop/(
 function settle(){
   const i=Math.max(0,Math.min(list.length,Math.round(feed.scrollTop/(H||1))));
   if(i===idx)return; idx=i;
-  const v=list[i]; rail(v); window.SKIN?.settle(v);
+  const v=list[i]; felt();prev=v;since=Date.now(); rail(v); window.SKIN?.settle(v);
   if(!v){TT.stop();$('player').hidden=true;try{yt?.pauseVideo?.()}catch{};return}
   if(!v.demo){seen[v.id]=Date.now();store.set('seen',seen);play(v)}
   if(!demo&&!busy&&!note&&i>=list.length-4)refill();
+}
+/* 最後まで見た、すぐ飛ばした、も好みとして覚える */
+function felt(){
+  const v=prev;if(!v||v.tt||v.demo||!v.dur)return;
+  const s=(Date.now()-since)/1000,k=s<2.5?-.5:s>=v.dur*.85&&s<v.dur*4?1:0,lim=x=>Math.max(-4,Math.min(4,x));if(!k)return;
+  aff[v.cid]=lim((aff[v.cid]||0)+k);taste[v.topic]=lim((taste[v.topic]||0)+k*.15);store.set('aff',aff);store.set('taste',taste);
 }
 function rail(v){
   for(const b of['like','save','nope','share','next'])$(b).style.visibility=v?'':'hidden';
@@ -203,7 +216,7 @@ async function refill(fresh){
 }
 function start(){
   demo=false;note='';list=arrange([...pool.items,...TT.items()]);draw();
-  if(Date.now()-pool.at>3*36e5||list.length<5)refill(pool.at===0||Date.now()-pool.at>3*36e5);
+  if(Date.now()-pool.at>3*36e5||list.length<5||!pool.tokens[TREND])refill(pool.at===0||Date.now()-pool.at>3*36e5||!pool.tokens[TREND]);
 }
 function restart(){$('player').hidden=true;try{yt?.pauseVideo?.()}catch{};pool={at:0,items:[],tokens:{}};store.set('pool',pool);start()}
 
@@ -221,7 +234,7 @@ function remix(extra=[]){ // まだ見ていない先の並びに好みを反映
   const s=[...document.querySelectorAll('#slides .slide')].slice(idx+2);s.forEach(e=>e.remove());
   $('slides').insertAdjacentHTML('beforeend',rest.map(slide).join('')+endSlide());layout();
 }
-$('like').onclick=()=>{const v=list[idx];if(!v)return;const on=!liked[v.id];on?liked[v.id]=Date.now():delete liked[v.id];if(!v.demo){store.set('liked',liked);learn(v.topic,on?1:-1)}rail(v)};
+$('like').onclick=()=>{const v=list[idx];if(!v)return;const on=!liked[v.id];on?liked[v.id]=Date.now():delete liked[v.id];if(!v.demo){store.set('liked',liked);aff[v.cid]=Math.min(4,(aff[v.cid]||0)+(on?2:-2));store.set('aff',aff);learn(v.topic,on?1:-1)}rail(v)};
 $('save').onclick=()=>{const v=list[idx];if(!v)return;if(v.demo)return toast('サンプルは保存できません');if(v.tt)return toast('TikTokは、「…」の「TikTokを追加」の一覧に残っています');
   saved[v.id]?delete saved[v.id]:saved[v.id]=Date.now();store.set('saved',saved);rail(v);toast(saved[v.id]?'保存しました':'保存を外しました')};
 $('nope').onclick=()=>{const v=list[idx];if(!v)return;if(v.tt){TT.remove(v.tt);go(idx+1);return toast('TikTokの一覧から外しました')}if(!v.demo)learn(v.topic,-1);go(idx+1);
@@ -248,7 +261,7 @@ for(const i of['sVert','sAuto','sDays','sMax'])$(i).onchange=keepOpt;
 $('openSet').onclick=()=>{drawTopics();$('sVert').checked=opt.vert;$('sAuto').checked=opt.auto;$('sDays').value=opt.days;$('sMax').value=opt.max;
   $('usage').textContent=`今日の検索: ${used()} / 100回。1回集めるごとに、テーマの数だけ使います。`;$('dSet').showModal()};
 $('reload').onclick=()=>{$('dSet').close();key?restart():openStart()};
-$('resetTaste').onclick=()=>{taste={};blocked={};store.set('taste',taste);store.set('blocked',blocked);$('dSet').close();toast('リセットしました')};
+$('resetTaste').onclick=()=>{taste={};blocked={};aff={};store.set('aff',aff);store.set('taste',taste);store.set('blocked',blocked);$('dSet').close();toast('リセットしました')};
 $('delKey').onclick=()=>{key='';store.set('key','');$('dSet').close();openStart()};
 
 /* 保存一覧: IDだけを持ち、題名は開くたびに取得 */
